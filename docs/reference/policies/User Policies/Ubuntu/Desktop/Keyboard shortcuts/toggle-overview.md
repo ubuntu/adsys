@@ -8,10 +8,11 @@ Keybinding to open the Activities Overview.
 - Default for 24.04: `[]`
 - Default for 26.04: `[]`
 - Default for 26.10: `[]`
+- Default for 27.04: `[]`
 
 Note: default system value is used for "Not Configured" and enforced if "Disabled".
 
-Supported on Ubuntu 22.04, 24.04, 26.04, 26.10.
+Supported on Ubuntu 22.04, 24.04, 26.04, 26.10, 27.04.
 
 
 

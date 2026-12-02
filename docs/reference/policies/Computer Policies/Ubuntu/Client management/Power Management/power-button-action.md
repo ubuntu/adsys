@@ -8,7 +8,7 @@ The action to take when the system power button is pressed. Virtual machines onl
 
 Note: default system value is used for "Not Configured" and enforced if "Disabled".
 
-Supported on Ubuntu 22.04, 24.04, 26.04, 26.10.
+Supported on Ubuntu 22.04, 24.04, 26.04, 26.10, 27.04.
 
 <span style="font-size: larger;">**Valid values**</span>
 
