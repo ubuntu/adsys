@@ -33,19 +33,19 @@ commands and paths below.
 This tutorial can be followed using virtual machines for both Windows Server
 and Ubuntu Desktop, using your preferred virtualization software. While a full
 virtualization guide is outside the scope of this tutorial, the general steps
-are described below.
+are described below. Connect both VMs to the same network and reserve the
+Windows Server's IP address.
 
 ## Windows
 
-* Make sure you have 40GB storage available for installation
+* Make sure you have 40 GB of storage available for installation
 * Download an image for Windows Server from [Microsoft Evaluation Center](https://www.microsoft.com/en-us/evalcenter/evaluate-windows-server-2022)
 * Create the VM, selecting {guilabel}`Standard Evaluation (Desktop Experience)` and {guilabel}`Custom: Install Windows only` when prompted
-* Agree to make the device available on the network
 
 ## Ubuntu
 
-* Check that you have 20GB storage available for installation
-* Download an image for Ubuntu Desktop form [Ubuntu releases](https://releases.ubuntu.com/)
+* Check that you have 20 GB of storage available for installation
+* Download an image for Ubuntu Desktop from [Ubuntu releases](https://releases.ubuntu.com/)
 * Create the VM and ensure that the Ubuntu VM has internet access
 ```
 
@@ -143,16 +143,18 @@ the domain controller.
 (tutorial::ubuntu-client)=
 ## Part 2. Ubuntu client configuration
 
-In this part of the tutorial, you will configure an Ubuntu machine to join with the AD domain.
+In this part of the tutorial, you will configure an Ubuntu machine to join the AD domain.
 
-If you already have an Ubuntu machine joined to an AD domain, skip to [Part
-3](tutorial::adsys-integration).
+If you already have an Ubuntu Desktop machine joined to an AD domain, skip to
+[Part 3](tutorial::adsys-integration).
 
 ### Prerequisites
 
 * An Ubuntu Desktop machine with network connectivity to the Windows Server
 * Availability of {term}`sudo` privileges on the Ubuntu machine
-* The Windows Server's IP address, {term}`FQDN` and domain name
+* The Windows Server's IPv4 address, {term}`FQDN` and domain name
+* A domain DNS server that can also resolve names outside the domain, so the
+  Ubuntu client can reach the package archive
 
 ```{note}
 In this tutorial, you will use ADSys with Ubuntu Desktop.
@@ -177,53 +179,50 @@ and authentication ({term}`SSSD`, {term}`kerberos`):
 sudo apt install realmd sssd sssd-tools adcli samba-common samba-common-bin krb5-user -y
 ```
 
+If prompted for a default Kerberos realm, enter the domain name in uppercase,
+such as `EXAMPLE.TEST`.
+
 ### Configure DNS
 
-Next, you need to configure your Ubuntu machine to use the Windows Server as its
-{term}`DNS server`, which can be done by editing a {term}`netplan` configuration
-file:
+On Ubuntu Desktop, NetworkManager manages the network connection. List the
+active connections:
 
 ```{code-block} text
 :caption: Ubuntu client
-sudo nano /etc/netplan/01-netcfg.yaml
+nmcli -f NAME,UUID,DEVICE connection show --active
 ```
 
-Modify the file to include your Windows Server's IP as the DNS server:
-
-```{code-block} yaml
-:caption: Ubuntu client
-network:
-  version: 2
-  renderer: networkd
-  ethernets:
-    enp0s3: # Your network interface name might be different
-      dhcp4: no
-      addresses:
-        - <Ubuntu_Client_IP>/24 # Replace with your Ubuntu client's static IP
-      routes:
-        - to: default
-          via: <Gateway_IP> # Replace with your gateway IP
-      nameservers:
-        addresses: [<Windows_Server_IP>] # Replace with your Windows Server's IP
-        search: [<Domain_Name>] # e.g., example.test
-```
-
-Apply the changes:
+Set the DNS server and search domain. Replace the placeholders with the UUID
+of the connection that reaches the domain controller, the controller's IPv4
+address, and your domain name:
 
 ```{code-block} text
 :caption: Ubuntu client
-sudo netplan apply
+sudo nmcli connection modify uuid "<Connection_UUID>" \
+  ipv4.dns "<Windows_Server_IP>" \
+  ipv4.dns-search "<Domain_Name>" \
+  ipv4.ignore-auto-dns yes \
+  ipv6.ignore-auto-dns yes
+sudo nmcli connection up uuid "<Connection_UUID>"
 ```
 
-Verify DNS resolution:
+Verify domain discovery. The output should show `server-software: active-directory`.
 
-```{code-block} text
-:caption: Ubuntu client
-ping <Domain_Name>
-ping <Windows_Server_IP>
+```{terminal}
+:user: <ubuntu-user>
+:host: <ubuntu-host>
+:dir:
+
+realm discover example.test
+
+example.test
+  type: kerberos
+  realm-name: EXAMPLE.TEST
+  domain-name: example.test
+  configured: no
+  server-software: active-directory
+  client-software: sssd
 ```
-
-If everything has been configured correctly, they will resolve successfully.
 
 ### Set the Windows Server as the NTP server for the Client
 
@@ -257,57 +256,18 @@ The clocks of the Windows server and the Ubuntu client are now synced.
 
 ### Join Ubuntu to the Active Directory domain
 
-Discover the domain:
+Join the Ubuntu client to the domain as the administrator user (default):
 
 ```{code-block} text
 :caption: Ubuntu client
-sudo realm discover <Domain_Name>
+sudo realm join example.test
 ```
 
-The command should output information about your domain, for example:
-
-```{terminal}
-:user: <ubuntu-user>
-:host: <ubuntu-host>
-:dir: 
-
-realm discover <Domain_Name>
-
-example.test
-  type: kerberos
-  realm-name: EXAMPLE.TEST
-  domain-name: example.test
-  configured: no
-  server-software: active-directory
-  client-software: sssd
-  required-package: sssd-tools
-  required-package: sssd
-  required-package: libnss-sss
-  required-package: libpam-sss
-  required-package: adcli
-  required-package: samba-common-bin
-```
-
-Next, join the Ubuntu client to the domain as the administrator user (default):
-
-```{code-block} text
-:caption: Ubuntu client
-sudo realm join <Domain_Name>
-```
-
-Verify that your Ubuntu machine is part of the AD domain.
-
+Check that the output lists the domain and shows `configured: kerberos-member`.
 
 ```{code-block} text
 :caption: Ubuntu client
 realm list
-```
-
-Log out of the administrator account:
-
-```{code-block} text
-:caption: Ubuntu client
-exit
 ```
 
 ### Configure SSSD for user authentication
