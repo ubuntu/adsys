@@ -50,14 +50,14 @@ Windows Server's IP address.
 ```
 
 (tutorial::active-directory)=
-## Part 1. Windows server configuration
+## Part 1. Windows Server configuration
 
 If you already have a Windows Server with an AD environment configured, skip to
 [Part 2](tutorial::ubuntu-client).
 
 ### Prerequisites
 
-* A physical or virtual machine with Windows Server 2019 or 2022
+* A physical or virtual machine running Windows Server 2019 or 2022 (Desktop Experience)
 * A {term}`static IP` address configured on Windows Server
 * Administrative access to the server
 
@@ -104,41 +104,7 @@ correct
 * Finally, confirm your selections in **Review Options** and after
 **Prerequisites Check**, click {guilabel}`Install`
 
-### Configure the NTP server
-
-The {term}`NTP` server must be configured to ensure that the clocks are
-synchronized between the domain controller and the Ubuntu client.
-
-Open a {term}`PowerShell` terminal on the server and enable the NTP server:
-
-```{code-block} powershell
-:caption: Windows server
-Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Services\w32time\TimeProviders\NtpServer" -Name "Enabled" -Value 1
-```
-
-Set announce flags to 5, which makes sure that the server is recognized as reliable:
-
-```{code-block} powershell
-:caption: Windows server
-Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\services\W32Time\Config" -Name "AnnounceFlags" -Value 5
-```
-
-Restart the time server:
-
-```{code-block} powershell
-:caption: Windows server
-Restart-Service w32Time
-```
-
-Allow the NTP Port (123) on Windows firewall:
-
-```{code-block} powershell
-:caption: Windows server
-New-NetFirewallRule -Name "NTP Server Port" -DisplayName "NTP Server Port" -Description 'Allow NTP Server Port' -Profile Any -Direction Inbound -Action Allow -Protocol UDP -Program Any -LocalAddress Any -LocalPort 123
-```
-
-Later, you will synchronize the clock on the Ubuntu client with the clock on
-the domain controller.
+Wait for Windows Server to restart, then sign in as the domain administrator.
 
 (tutorial::ubuntu-client)=
 ## Part 2. Ubuntu client configuration
@@ -152,7 +118,7 @@ If you already have an Ubuntu Desktop machine joined to an AD domain, skip to
 
 * An Ubuntu Desktop machine with network connectivity to the Windows Server
 * Availability of {term}`sudo` privileges on the Ubuntu machine
-* The Windows Server's IPv4 address, {term}`FQDN` and domain name
+* The Windows Server's IPv4 address and domain name
 * A domain DNS server that can also resolve names outside the domain, so the
   Ubuntu client can reach the package archive
 
@@ -224,35 +190,27 @@ example.test
   client-software: sssd
 ```
 
-### Set the Windows Server as the NTP server for the Client
+### Check the clocks
 
-Modify `/etc/systemd/timesyncd.conf` to include:
-
-```{code-block} ini
-:caption: Ubuntu client
-[Time]
-NTP=<Windows_Server_FQDN>
-RootDistanceMaxSec=15
-```
-
-````{tip}
-The {term}`FQDN` is the computer name concatenated with the domain name, and can be
-found on the server by running the following in PowerShell:
+Compare the UTC time on the domain controller and the Ubuntu client.
+Kerberos rejects authentication if the clocks differ by more than the
+domain's tolerance, which is five minutes by default.
 
 ```{code-block} powershell
-:caption: Ubuntu client
-$env:COMPUTERNAME + "." + $env:USERDNSDOMAIN
+:caption: Windows Server
+(Get-Date).ToUniversalTime().ToString('u')
 ```
-````
-
-Restart the `timesyncd` service:
 
 ```{code-block} text
 :caption: Ubuntu client
-sudo service systemd-timesyncd restart
+date -u
 ```
 
-The clocks of the Windows server and the Ubuntu client are now synced.
+If the clocks differ by several minutes, synchronize them before joining the
+domain. They can use different time sources.
+See the [Windows Time service settings](https://learn.microsoft.com/en-us/windows-server/networking/windows-time-service/windows-time-service-tools-and-settings)
+or [Ubuntu time synchronization](https://documentation.ubuntu.com/server/explanation/networking/about-time-synchronisation/)
+if you need to configure a time source.
 
 ### Join Ubuntu to the Active Directory domain
 
