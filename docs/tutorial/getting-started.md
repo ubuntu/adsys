@@ -228,21 +228,14 @@ Check that the output lists the domain and shows `configured: kerberos-member`.
 realm list
 ```
 
-### Configure SSSD for user authentication
+### Enable home directory creation
 
-By default, SSSD does not create home directories for domain users,
-which requires enabling the `pam_mkhomedir` module:
+By default, SSSD does not create home directories for domain users. Enable the
+`pam_mkhomedir` module:
 
 ```{code-block} text
 :caption: Ubuntu client
 sudo pam-auth-update --enable mkhomedir
-```
-
-Restart SSSD after making these changes:
-
-```{code-block} text
-:caption: Ubuntu client
-sudo systemctl restart sssd
 ```
 
 ```{admonition} ADSys and SSSD
@@ -373,21 +366,27 @@ ls /usr/share/applications
 ```
 ````
 
-## Apply the GPOs with ADSys
+### Apply the GPOs with ADSys
 
-If you log out and log back in as the test user on the Ubuntu client, ADSys will
-automatically refresh the GPO rules and apply the latest changes.
+On the Ubuntu client, sign out. At the sign-in screen,
+select {guilabel}`Not listed?` and sign in as `testuser@example.test` with the
+test user's password. ADSys applies the policy at sign-in. The dock shows the
+apps you set in the policy and the user cannot change the list while the policy
+applies.
 
-You can also refresh the GPO rules directly by running the following command on
-the Ubuntu client:
+To confirm which GPO applied, open a terminal in the test user's desktop
+session and run:
 
-```text
-adsysctl update
+```{code-block} text
+:caption: Ubuntu client
+adsysctl policy applied
 ```
 
-## Additional information
+The output should include `GeneralUbuntuDesktopPolicy`. If you change the
+policy again while signed in, run `adsysctl update` as the test user, without
+`sudo`, to apply the change.
 
-You have created an AD environment, joined an Ubuntu client to the domain, and enforced user policies using ADSys.
+### Additional information
 
 You can find more detail on topics covered in this tutorial in the rest of the documentation:
 
