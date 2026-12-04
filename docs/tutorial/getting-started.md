@@ -26,6 +26,9 @@ To learn how ADSys can be used for {term}`on-premises` management of Ubuntu
 machines from AD, you need a {term}`Windows Server` configured for AD, and at
 least one Ubuntu client machine configured to join to the AD domain.
 
+If you use a different domain, replace `example.test` with its name in the
+commands and paths below.
+
 ```{dropdown} (Optional) Using virtual machines for this tutorial
 This tutorial can be followed using virtual machines for both Windows Server
 and Ubuntu Desktop, using your preferred virtualization software. While a full
@@ -91,7 +94,7 @@ Click on the notification icon, and select {guilabel}`Promote this server to a
 domain controller`, then complete the following steps:
 
 * In **Deployment Configuration**, select {guilabel}`Add a new forest` and
-enter a domain name, such as `example.local`
+enter a domain name, such as `example.test`
 * For **Domain Controller Options**, confirm the selection of {guilabel}`Domain
 Name System (DNS) server` and {guilabel}`Global Catalog (GC)`, and enter a
 Directory Services Restore Mode (DSRM) password
@@ -202,7 +205,7 @@ network:
           via: <Gateway_IP> # Replace with your gateway IP
       nameservers:
         addresses: [<Windows_Server_IP>] # Replace with your Windows Server's IP
-        search: [<Domain_Name>] # e.g., example.local
+        search: [<Domain_Name>] # e.g., example.test
 ```
 
 Apply the changes:
@@ -270,10 +273,10 @@ The command should output information about your domain, for example:
 
 realm discover <Domain_Name>
 
-example.local
+example.test
   type: kerberos
-  realm-name: EXAMPLE.LOCAL
-  domain-name: example.local
+  realm-name: EXAMPLE.TEST
+  domain-name: example.test
   configured: no
   server-software: active-directory
   client-software: sssd
@@ -367,7 +370,7 @@ A successful login should be indicated by a change in the terminal prompt, for e
 
 ```{code-block} text
 :caption: Ubuntu client
-<test-user>@example.local@<ubuntu-host>:~$
+<test-user>@example.test@<ubuntu-host>:~$
 ```
 
 Confirm that a home directory has been created for your test user:
@@ -411,7 +414,7 @@ Then move the copied policy files to the following location:
 
 ```{code-block} text
 :caption: Windows Server
-C:\\Windows\SYSVOL\sysvol\example.local\Policies\PolicyDefinitions
+C:\\Windows\SYSVOL\sysvol\example.test\Policies\PolicyDefinitions
 ```
 
 The directory structure should look like this:
