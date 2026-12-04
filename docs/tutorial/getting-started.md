@@ -300,50 +300,67 @@ pwd
 
 ### Install ADSys on Ubuntu
 
-Now that you have an Ubuntu client joined to AD and a domain user, you can start
-applying GPOs using ADSys.
-
-ADSys can be installed directly from the Ubuntu archive by running:
+ADSys can be installed directly from the Ubuntu archive. The `scp` step below
+also requires an SSH server on the Ubuntu client:
 
 ```{code-block} text
 :caption: Ubuntu client
-sudo apt install adsys
+sudo apt install adsys openssh-server
+```
+
+On Windows Server, run `Get-Command scp` in PowerShell. If it cannot find
+`scp`, open PowerShell as administrator and install the OpenSSH Client:
+
+```{code-block} powershell
+:caption: Windows Server
+Add-WindowsCapability -Online -Name OpenSSH.Client~~~~0.0.1.0
 ```
 
 ### Generate and deploy admin templates
 
-Once adsys is installed, you have access to the [`adsysctl`
-tool](ref::adsysctl) command. Generate the {term}`policy templates` on the
-Ubuntu client using the command:
+Generate the {term}`policy templates` on the Ubuntu client using the
+[`adsysctl`](ref::adsysctl) command:
 
 ```{code-block} text
 :caption: Ubuntu client
+cd ~
 adsysctl policy admx lts-only
 ```
 
-To copy the templates from the client, use `scp` in a PowerShell terminal on the server:
+This writes `Ubuntu.admx` and `Ubuntu.adml` into the current directory. Use
+`adsysctl policy admx all` instead if the client runs a non-LTS release and
+you need release-specific overrides.
+
+To copy the templates to your Windows home directory, run the following in
+PowerShell on the server. Replace `<Ubuntu_User>` with the account that
+exported the files and `<Ubuntu_IP>` with the client's IP address:
 
 ```{code-block} powershell
-:caption: Windows server
-scp -r <Ubuntu_User>@<Ubuntu_Host>/home/<Ubuntu_User>/templates C:\Users\Administrator\Desktop
+:caption: Windows Server
+Set-Location $HOME
+scp "<Ubuntu_User>@<Ubuntu_IP>:Ubuntu.admx" .
+scp "<Ubuntu_User>@<Ubuntu_IP>:Ubuntu.adml" .
 ```
 
-Then move the copied policy files to the following location:
+In File Explorer, open the domain's `Policies` directory:
 
 ```{code-block} text
 :caption: Windows Server
-C:\\Windows\SYSVOL\sysvol\example.test\Policies\PolicyDefinitions
+\\example.test\SYSVOL\example.test\Policies
 ```
 
-The directory structure should look like this:
+Create the `PolicyDefinitions` directory if it does not exist.
 
-```{code-block} text
-:caption: Windows server
-.PolicyDefinitions
-|_en-US
-|__Ubuntu.adml
-|_Ubuntu.admx
+```{note}
+When the Central Store exists, Group Policy Management uses it instead of the
+local `C:\Windows\PolicyDefinitions`. If you are creating the Central Store,
+copy the contents of `C:\Windows\PolicyDefinitions` into it first to keep the
+Windows templates available. If the store already exists, leave its other
+templates in place.
 ```
+
+Copy `Ubuntu.admx` to `PolicyDefinitions` and `Ubuntu.adml` to
+`PolicyDefinitions\en-US`. Create the `en-US` directory if needed.
 
 Back in the {term}`Server Manager`, go to {menuselection}`Tools --> Group Policy Management`.
 Find your domain and select {menuselection}`Group Policy Objects`.
