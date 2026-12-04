@@ -159,14 +159,14 @@ ADSys can also be used to manage Ubuntu Server with AD.
 
 ### Update and install required packages on Ubuntu
 
-Open a terminal and update packages with {term}`apt`, using {term}`sudo` for elevated privileges:
+Open a terminal and update the package list with {term}`apt`, using {term}`sudo` for elevated privileges:
 
 ```{code-block} text
 :caption: Ubuntu client
-sudo apt update && sudo apt upgrade -y
+sudo apt update
 ```
 
-Install required packages, including tools for joining to the domain ({term}`realmd`)
+Install required packages, including tools for joining the domain ({term}`realmd`)
 and authentication ({term}`SSSD`, {term}`kerberos`):
 
 ```{code-block} text
