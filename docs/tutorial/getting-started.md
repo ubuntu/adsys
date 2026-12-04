@@ -254,49 +254,15 @@ You can find an explanation of the relationship between ADSys and SSSD in our
 (tutorial::adsys-integration)=
 ## Part 3. Using ADSys to manage Ubuntu clients with Active Directory
 
-In this part, you will create a test user for your domain, log in to the domain
-with that user, and enforce policies on the user's organizational unit using ADSys.
+In this part, you will create a test user for your domain, link a Group
+Policy Object (GPO) to the user's organizational unit, and sign in to verify
+that ADSys applies the policy.
 
 ### Prerequisites
 
-* An Ubuntu client that is joined to an AD domain
-* SSSD configured for user authentication
-
-### Create a test user on Windows server
-
-In Server Manager on Windows Server:
-
-* Open {menuselection}`Tools --> Active Directory Users and Computers`
-* To see a list of users, go to {menuselection}`Domain_Name --> Users`
-* From the top menu, select {menuselection}`Action --> New --> User`
-* Fill in the details for your new user
-* Leave the {guilabel}`user must change password at next logon` checked and
-click {guilabel}`Finish`
-
-The user should now appear in the list of users.
-
-### Log in with the test user from the Ubuntu client
-
-Using the test user that you created, log in to the domain:
-
-```{code-block} text
-:caption: Ubuntu client
-sudo login <AD_User_Login_Name>
-```
-
-A successful login should be indicated by a change in the terminal prompt, for example, for example:
-
-```{code-block} text
-:caption: Ubuntu client
-<test-user>@example.test@<ubuntu-host>:~$
-```
-
-Confirm that a home directory has been created for your test user:
-
-```{code-block} text
-:caption: Ubuntu client
-pwd
-```
+* An Ubuntu Desktop client that is joined to an AD domain
+* SSSD configured for user authentication, with automatic home directory creation
+* An account on Windows Server that can manage users, policies, and templates
 
 ### Install ADSys on Ubuntu
 
@@ -362,58 +328,50 @@ templates in place.
 Copy `Ubuntu.admx` to `PolicyDefinitions` and `Ubuntu.adml` to
 `PolicyDefinitions\en-US`. Create the `en-US` directory if needed.
 
-Back in the {term}`Server Manager`, go to {menuselection}`Tools --> Group Policy Management`.
-Find your domain and select {menuselection}`Group Policy Objects`.
-
-Add a new policy called `GeneralUbuntuDesktopPolicy`.
-Now right click on that policy and click `Edit`.
-
-This opens the Group Policy Management Editor.
-You can find Ubuntu policies here in two places:
-
-* {menuselection}`GeneralUbuntuDesktopPolicy --> Computer Configuration --> Policies --> Administrative Templates`
-* {menuselection}`GeneralUbuntuDesktopPolicy --> User Configuration --> Policies --> Administrative Templates`
-
-In this tutorial, you will modify a user setting using the second.
-
-### Create an organizational unit for the test user
+### Create an organizational unit and test user
 
 You can apply GPOs to groups of users using organizational units (OUs).
 
-On the server, go to {menuselection}`Manage --> Active Directory Users and Computers`.
-Right click on your domain, choose {menuselection}`New --> Organizational Unit` and call it `MainOffice`.
+In Server Manager, open {menuselection}`Tools --> Active Directory Users and Computers`.
+Right-click the domain, choose {menuselection}`New --> Organizational Unit`,
+and name it `MainOffice`.
 
-Next, navigate to {menuselection}`Tools --> Active Directory Users and Computers`.
-Find the test user that you created earlier in {menuselection}`Users`.
-Right click the user, choose {guilabel}`move` to put them in `MainOffice`.
+Right-click `MainOffice` and choose {menuselection}`New --> User`. Fill in
+{guilabel}`Full name` and enter `testuser` in {guilabel}`User logon name`.
+Select {guilabel}`Next` and set a password. Clear
+{guilabel}`User must change password at next logon` for this test user, then
+select {guilabel}`Next` and {guilabel}`Finish`.
 
-### Create a GPO for users in an organizational unit
+### Create and link a GPO for the test user
 
-In the Group Policy Management tool, create a new group policy object (GPO)
-for the `MainOffice` OU. Call it `DefaultSoftware` then right click it and {guilabel}`edit`.
+Open {menuselection}`Tools --> Group Policy Management`.
 
-Navigate to {menuselection}`User Configuration --> Policies --> Administrative
-Templates --> Ubuntu  --> Desktop --> Shell --> List of desktop file IDs for
-favorite applications`.
+Expand the forest, {menuselection}`Domains`, and your domain. Right-click the
+`MainOffice` OU and choose
+{guilabel}`Create a GPO in this domain, and Link it here...`.
 
-Enable the GPO and then enter a list of valid `.desktop` files, like below:
+Name the GPO `GeneralUbuntuDesktopPolicy`, then right-click it and choose
+{guilabel}`Edit`.
+
+In this tutorial, use the user setting:
+
+{menuselection}`User Configuration --> Policies --> Administrative Templates --> Ubuntu --> Desktop --> Shell --> List of desktop file IDs for favorite applications`.
+
+Enable the policy setting and enter a list of valid desktop file IDs. Use a
+list that differs from the current dock. For example, to pin only Files:
 
 ```text
 org.gnome.Nautilus.desktop
-org.gnome.TextEditor.desktop
 ```
 
 ````{tip}
-You can check the files available in the Ubuntu client with:
+You can check the files available on the Ubuntu client with:
 
-```text
+```{code-block} text
+:caption: Ubuntu client
 ls /usr/share/applications
 ```
-
 ````
-
-This sets the software applications that are pinned on the Ubuntu desktop be
-default.
 
 ## Apply the GPOs with ADSys
 
