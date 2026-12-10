@@ -29,7 +29,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -54,10 +53,6 @@ import (
 	"golang.org/x/sync/errgroup"
 )
 
-// ProOnlyRules are the rules that are only available for Pro subscribers. They
-// will be filtered otherwise.
-var ProOnlyRules = []string{"privilege", "scripts", "mount", "apparmor", "proxy", "certificate"}
-
 // Manager handles all managers for various policy handlers.
 type Manager struct {
 	policiesCacheDir string
@@ -73,8 +68,6 @@ type Manager struct {
 	apparmor    *apparmor.Manager
 	proxy       *proxy.Manager
 	certificate *certificate.Manager
-
-	subscriptionDbus dbus.BusObject
 
 	// muMu protects the objectMu mutex.
 	muMu *sync.Mutex
@@ -359,9 +352,6 @@ func NewManager(bus *dbus.Conn, hostname string, backend backends.Backend, opts 
 		return nil, err
 	}
 
-	subscriptionDbus := bus.Object(consts.SubscriptionDbusRegisteredName,
-		dbus.ObjectPath(consts.SubscriptionDbusObjectPath))
-
 	return &Manager{
 		backend:          backend,
 		policiesCacheDir: policiesCacheDir,
@@ -374,8 +364,6 @@ func NewManager(bus *dbus.Conn, hostname string, backend backends.Backend, opts 
 		proxy:            proxyManager,
 		certificate:      certificateManager,
 		gdm:              args.gdm,
-
-		subscriptionDbus: subscriptionDbus,
 
 		muMu:     &sync.Mutex{},
 		objectMu: make(map[string]*sync.Mutex),
@@ -403,18 +391,8 @@ func (m *Manager) ApplyPolicies(ctx context.Context, objectName string, isComput
 	}
 	log.Info(ctx, gotext.Get("%s policies for %s (machine: %v)", action, objectName, isComputer))
 
-	// Filter out Ubuntu Pro-only rules before expanding dynamic values and
-	// dispatching to managers, so a bad template in a rule that will not be
-	// applied does not block a non-Pro machine.
-	if !m.GetSubscriptionState(ctx) {
-		if filteredRules := filterRules(ctx, rules); len(filteredRules) > 0 {
-			log.Warning(ctx, gotext.Get("Rules from the following policy types will be filtered out as the machine is not enrolled to Ubuntu Pro: %s", strings.Join(filteredRules, ", ")))
-		}
-	}
-
-	// Expand dynamic values (${USER}, ${HOSTNAME}, ...) in the remaining rules
-	// before starting any manager goroutine, so an invalid template fails closed
-	// before any partial policy write can occur.
+	// Expand placeholders before starting the managers so an invalid value
+	// cannot leave some policies applied and others unchanged.
 	dynCtx, err := m.dynamicValuesContext(objectName, isComputer)
 	if err != nil {
 		return err
@@ -513,61 +491,6 @@ func (m *Manager) LastUpdateFor(ctx context.Context, objectName string, isMachin
 		return time.Time{}, errors.New(gotext.Get("policies were not applied for %q: %v", objectName, err))
 	}
 	return info.ModTime(), nil
-}
-
-// GetSubscriptionState returns the subscription status from Ubuntu Pro.
-func (m *Manager) GetSubscriptionState(ctx context.Context) (subscriptionEnabled bool) {
-	log.Debug(ctx, "Refresh subscription state")
-
-	defer func() {
-		if subscriptionEnabled {
-			log.Debug(ctx, "Ubuntu Pro is enabled for GPO restrictions")
-			return
-		}
-
-		log.Debug(ctx, "Ubuntu Pro is not enabled for GPO restrictions")
-	}()
-
-	// Check if the device is entitled to the Pro policy
-	prop, err := m.subscriptionDbus.GetProperty(consts.SubscriptionDbusInterface + ".Attached")
-	if err != nil {
-		log.Warningf(ctx, "no dbus connection to Ubuntu Pro. Considering device as not enabled: %v", err)
-		return false
-	}
-	enabled, ok := prop.Value().(bool)
-	if !ok {
-		log.Warningf(ctx, "dbus returned an improper value from Ubuntu Pro. Considering device as not enabled: %v", prop.Value())
-		return false
-	}
-
-	if !enabled {
-		return false
-	}
-
-	return true
-}
-
-// filterRules allows to filter any rules that are not eligible for the current device,
-// and returns the sorted list of filtered rules.
-func filterRules(ctx context.Context, rules map[string][]entry.Entry) []string {
-	log.Debug(ctx, "Filtering Rules")
-
-	var filteredRules []string
-	for rule := range rules {
-		if !slices.Contains(ProOnlyRules, rule) {
-			continue
-		}
-		filteredRules = append(filteredRules, rule)
-		rules[rule] = nil
-	}
-
-	// Return the filtered rules in the same order as ProOnlyRules, which is the
-	// order of the rules to apply
-	slices.SortFunc(filteredRules, func(a, b string) int {
-		return slices.Index(ProOnlyRules, a) - slices.Index(ProOnlyRules, b)
-	})
-
-	return filteredRules
 }
 
 // dynamicValuesContext builds the substitution context used to expand dynamic
