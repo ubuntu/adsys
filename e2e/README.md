@@ -73,7 +73,6 @@ The scenarios are located in the [e2e/cmd](https://github.com/ubuntu/adsys/tree/
 
 The following environment variables are required to be present when running the `run_tests` scenario:
 - `AD_PASSWORD`: the password for the `localadmin` AD user, used to join the client to the AD domain (available in LastPass)
-- `ADSYS_PRO_TOKEN`: Ubuntu Pro token to use on the client VM for testing Pro-only policy managers (you are free to use your own token for development purposes)
 
 Client VMs are accessed through a shared SSH key, so you must have the private key in your `~/.ssh` directory (available in LastPass). The default path is `~/.ssh/adsys-e2e.pem`, but it can be overridden with the `--ssh-key` argument when running the scenarios.
 
