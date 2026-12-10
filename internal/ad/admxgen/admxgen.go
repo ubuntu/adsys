@@ -58,8 +58,6 @@ import (
 	"golang.org/x/text/language"
 )
 
-const dconfPolicyType = "dconf"
-
 // expandedCategories generation
 
 type expandedCategory struct {
@@ -275,12 +273,6 @@ func (g generator) generateExpandedCategories(categories []category, policies []
 		// In this case we don't want to print redundant newlines
 		if supportedOn != "" {
 			explainText = fmt.Sprintf("%s\n\n%s.", explainText, supportedOn)
-		}
-
-		// Mention if any of the policies require Ubuntu Pro
-		// Currently this only applies to non-dconf policies
-		if typePol != dconfPolicyType {
-			explainText = fmt.Sprintf("%s\n\n%s", explainText, gotext.Get("An Ubuntu Pro subscription on the client is required to apply this policy."))
 		}
 
 		// prepare meta for the whole policy

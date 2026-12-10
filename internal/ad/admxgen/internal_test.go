@@ -50,7 +50,7 @@ func TestGenerateExpandedCategories(t *testing.T) {
 		"choices":                 {},
 
 		"default policy class is capitalized": {},
-		"requires ubuntu pro":                 {},
+		"privilege policy":                    {},
 
 		// Optional content and options varies
 		"different element type": {},
