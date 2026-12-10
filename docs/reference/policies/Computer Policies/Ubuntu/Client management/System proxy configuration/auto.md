@@ -14,9 +14,7 @@ Note: -
  * Not configured: A setting declared higher in the GPO hierarchy will be used if available.
 
 
-Supported on Ubuntu 22.04, 24.04, 26.04, 26.10.
-
-An Ubuntu Pro subscription on the client is required to apply this policy.
+Supported on Ubuntu 22.04, 24.04, 26.04, 26.10, 27.04.
 
 
 

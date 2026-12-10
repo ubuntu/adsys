@@ -18,9 +18,7 @@ Note: -
  * Disabled: The profiles are removed from the target machine, and any related rules are unloaded.
 
 
-Supported on Ubuntu 22.04, 24.04, 26.04, 26.10.
-
-An Ubuntu Pro subscription on the client is required to apply this policy.
+Supported on Ubuntu 22.04, 24.04, 26.04, 26.10, 27.04.
 
 
 
