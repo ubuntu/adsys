@@ -12,7 +12,7 @@ on:
         type: string
         required: false
       branch:
-        description: 'Run tests with adsys from a branch (defaults to main if not specified)'
+        description: "Branch to test (defaults to the workflow ref). Use the matching workflow revision for older branches."
         type: string
         required: false
 
@@ -87,6 +87,12 @@ jobs:
           PR_EVENT_BODY: ${{ github.event.pull_request.body || '' }}
         run: |
           set -euo pipefail
+
+          if [[ ! -f e2e/cmd/run_tests/10_test_dconf_policies/main.go ||
+                ! -f e2e/cmd/run_tests/11_test_additional_policies/main.go ]]; then
+              echo '::error::This checkout has different E2E test commands. Run the workflow from the revision you want to test.'
+              exit 1
+          fi
 
           codenames="$(
             {
@@ -197,7 +203,6 @@ jobs:
       fail-fast: false
     env:
       AD_PASSWORD: ${{ secrets.AD_PASSWORD }}
-      ADSYS_PRO_TOKEN: ${{ secrets.ADSYS_PRO_TOKEN }}
     steps:
       - uses: canonical/desktop-engineering/gh-actions/common/dpkg-install-speedup@main
       - name: Install required dependencies
@@ -236,10 +241,10 @@ jobs:
       - name: Recompile PAM module with coverage support
         run: go run ./e2e/cmd/run_tests/03_pam_coverage_support
         if: ${{ matrix.codename == 'noble' }}
-      - name: 'Test: non-Pro managers'
-        run: go run ./e2e/cmd/run_tests/10_test_non_pro_managers
-      - name: 'Test: Pro managers'
-        run: go run ./e2e/cmd/run_tests/11_test_pro_managers
+      - name: 'Test: dconf policies'
+        run: go run ./e2e/cmd/run_tests/10_test_dconf_policies
+      - name: 'Test: additional policies'
+        run: go run ./e2e/cmd/run_tests/11_test_additional_policies
       - name: 'Test: PAM and Kerberos ticket cache'
         run: go run ./e2e/cmd/run_tests/12_test_pam_krb5cc
       - name: Collect PAM module coverage
