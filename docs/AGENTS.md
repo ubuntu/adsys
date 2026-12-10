@@ -27,7 +27,6 @@ Supporting content lives in:
 - `images/` for screenshots and other static images
 - `diagrams/` for Mermaid source files
 - `reuse/` for shared reStructuredText links and substitutions
-- `pro_content_notice.txt` for the notice included on Ubuntu Pro pages
 - `.sphinx/` for templates, static assets, and documentation tooling
 
 Key files include:
@@ -160,8 +159,6 @@ list.
 - Put inline commands, file paths, option names, and literal values in
   backticks
 - Use admonitions sparingly
-- Include `pro_content_notice.txt` with the existing `{include}` pattern on
-  pages that document Ubuntu Pro features
 - Give every image meaningful alternative text
 - Keep image paths under `images/` aligned with the content section when
   practical
