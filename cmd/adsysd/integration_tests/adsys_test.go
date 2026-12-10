@@ -398,7 +398,6 @@ var (
 		"invalid_startup_time",
 		"no_nextrefresh_time",
 		"invalid_nextrefresh_time",
-		"subscription_disabled",
 		"apply_proxy_fail",
 		"no_proxy_object",
 
@@ -431,6 +430,8 @@ func runDaemons() (teardown func()) {
 	if err != nil {
 		log.Fatalf("Setup: couldn't get absolute path for actions: %v", err)
 	}
+	// Use the checkout's mocks even when the image predates them.
+	mockDir := filepath.Join(rootProjectDir, "cmd", "adsysd", "integration_tests", "systemdaemons")
 
 	dir, err := os.MkdirTemp("/tmp", "adsys-dbus-daemons.*")
 	if err != nil {
@@ -490,6 +491,8 @@ func runDaemons() (teardown func()) {
 			cmd := exec.Command("docker",
 				"run", "--rm", "--pid", "host",
 				"--name", containerName+answer,
+				"--entrypoint", "/mocks/run_daemons",
+				"--volume", fmt.Sprintf("%s:/mocks:ro", mockDir),
 				"--volume", fmt.Sprintf("%s:%s:ro", adsysActionsDir, "/usr/share/polkit-1/actions.orig"),
 				"--volume", fmt.Sprintf("%s:/etc/group:ro", groupFile),
 				"--volume", fmt.Sprintf("%s:/etc/passwd:ro", passwdFile),

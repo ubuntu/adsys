@@ -172,8 +172,7 @@ func TestApplyPoliciesFailsOnUnknownDynamicValue(t *testing.T) {
 	)
 	require.NoError(t, err, "Setup: couldn't create manager")
 
-	// A dconf rule is never filtered out, so the invalid template is reached and
-	// expansion fails before any manager goroutine starts.
+	// Dynamic value expansion runs before any manager goroutine starts.
 	gpos := []policies.GPO{{
 		ID:   "id",
 		Name: "name",

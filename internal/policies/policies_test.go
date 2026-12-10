@@ -3,21 +3,14 @@ package policies_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
-	"github.com/godbus/dbus/v5"
-	"github.com/godbus/dbus/v5/introspect"
-	"github.com/godbus/dbus/v5/prop"
 	"github.com/stretchr/testify/require"
 	"github.com/termie/go-shutil"
-	"github.com/ubuntu/adsys/internal/consts"
 	"github.com/ubuntu/adsys/internal/policies"
 	"github.com/ubuntu/adsys/internal/policies/entry"
 	"github.com/ubuntu/adsys/internal/testutils"
@@ -1041,65 +1034,7 @@ func equalPoliciesToGolden(t *testing.T, got policies.Policies, golden string, u
 func TestMain(m *testing.M) {
 	defer testutils.IsolateDconfSystemProfiles()()
 
-	// Don’t setup samba or sssd for mock helpers
-	if !strings.Contains(strings.Join(os.Args, " "), "TestMock") {
-		// Ubuntu Advantage
-		defer testutils.StartLocalSystemBus()()
-
-		conn, err := dbus.SystemBusPrivate()
-		if err != nil {
-			log.Fatalf("Setup: can’t get a private system bus: %v", err)
-		}
-		defer func() {
-			if err = conn.Close(); err != nil {
-				log.Fatalf("Teardown: can’t close system dbus connection: %v", err)
-			}
-		}()
-		if err = conn.Auth(nil); err != nil {
-			log.Fatalf("Setup: can’t auth on private system bus: %v", err)
-		}
-		if err = conn.Hello(); err != nil {
-			log.Fatalf("Setup: can’t send hello message on private system bus: %v", err)
-		}
-
-		intro := fmt.Sprintf(`
-		<node>
-			<interface name="%s">
-				<property name='Attached' type='b' access="readwrite"/>
-			</interface>%s%s</node>`, consts.SubscriptionDbusInterface, introspect.IntrospectDataString, prop.IntrospectDataString)
-		ua := struct{}{}
-		if err := conn.Export(ua, consts.SubscriptionDbusObjectPath, consts.SubscriptionDbusInterface); err != nil {
-			log.Fatalf("Setup: could not export subscription object: %v", err)
-		}
-
-		propsSpec := map[string]map[string]*prop.Prop{
-			consts.SubscriptionDbusInterface: {
-				"Attached": {
-					Value:    true,
-					Writable: true,
-					Emit:     prop.EmitTrue,
-					Callback: func(_ *prop.Change) *dbus.Error { return nil },
-				},
-			},
-		}
-		_, err = prop.Export(conn, consts.SubscriptionDbusObjectPath, propsSpec)
-		if err != nil {
-			log.Fatalf("Setup: could not export property for subscription object: %v", err)
-		}
-
-		if err := conn.Export(introspect.Introspectable(intro), consts.SubscriptionDbusObjectPath,
-			"org.freedesktop.DBus.Introspectable"); err != nil {
-			log.Fatalf("Setup: could not export introspectable subscription object: %v", err)
-		}
-
-		reply, err := conn.RequestName(consts.SubscriptionDbusRegisteredName, dbus.NameFlagDoNotQueue)
-		if err != nil {
-			log.Fatalf("Setup: Failed to acquire sssd name on local system bus: %v", err)
-		}
-		if reply != dbus.RequestNameReplyPrimaryOwner {
-			log.Fatalf("Setup: Failed to acquire sssd name on local system bus: name is already taken")
-		}
-	}
+	defer testutils.StartLocalSystemBus()()
 
 	m.Run()
 }
