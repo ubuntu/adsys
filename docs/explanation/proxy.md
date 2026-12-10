@@ -7,18 +7,11 @@ myst:
 (exp::network-proxy)=
 # Network proxy
 
-```{include} ../pro_content_notice.txt
-    :start-after: <!-- Include start pro -->
-    :end-before: <!-- Include end pro -->
-```
-
 The proxy manager allows AD administrators to apply proxy settings on the clients. Currently, only system-wide proxy settings are supported.
 
 Proxy settings are configurable under the following GPO path:
 
 * System-wide level, located in `Computer Configuration > Policies > Administrative Templates > Ubuntu > Client management > System proxy configuration`
-
-![System proxy settings in GPO editor](../images/explanation/proxy/system-proxy-settings-list.png)
 
 ## Required packages
 

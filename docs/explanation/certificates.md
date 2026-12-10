@@ -6,11 +6,6 @@ myst:
 
 # Details of certificate auto-enrollment implementation
 
-```{include} ../pro_content_notice.txt
-    :start-after: <!-- Include start pro -->
-    :end-before: <!-- Include end pro -->
-```
-
 ## Policy implementation
 
 ADSys supports two certificate enrollment methods, selectable via the `certificate_enrollment` configuration key in `/etc/adsys.yaml`:

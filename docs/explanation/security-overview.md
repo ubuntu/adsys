@@ -108,8 +108,8 @@ For detailed information on logging for use in debugging, review the following g
 
 ### Risk management
 
-An Ubuntu Pro subscription enables additional features for ADSys, including
-privilege management, scripts execution and AppArmor profiles.
+ADSys includes features such as privilege management, scripts execution, and
+AppArmor profiles.
 
 These are powerful features but can pose security issues if not managed
 responsibly, for example
@@ -120,8 +120,7 @@ and that they are made aware of the associated risks.
 * Develop and test AppArmor profiles before integrating them with ADSys to
 ensure that they function as expected.
 
-The ADSys documentation includes detailed explanations of these and other
-Pro-specific features:
+The ADSys documentation includes detailed explanations of these features:
 
 * [Administrator privilege management](https://ubuntu.com/docs/adsys/stable/explanation/privileges/)  
 * [Scripts execution](https://ubuntu.com/docs/adsys/stable/explanation/scripts/)  
