@@ -19,6 +19,8 @@ updates:
       # TODO: Drop this ignore list once Resolute's archive provides Go 1.27.
       - dependency-name: "github.com/leonelquinteros/gotext"
         versions: [">=1.8.0"]
+      - dependency-name: "github.com/maruel/natural"
+        versions: [">=1.3.1"]
 
   - package-ecosystem: "gomod"
     directory: "/tools"
