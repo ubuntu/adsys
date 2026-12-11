@@ -43,7 +43,6 @@ def run_system_mocks(bus: dbus.Bus, mode: str):
     """
     systemd_on_bus(bus, mode)
     sssd_on_bus(bus)
-    ubuntu_advantage_on_bus(bus, mode)
 
     if not mode == "no_proxy_object":
         ubuntu_proxy_manager_on_bus(bus, mode)
@@ -137,28 +136,6 @@ def sssd_on_bus(bus: dbus.Bus):
             ("ActiveServer", "s", "s", 'ret = ""'),
         ])
 
-
-def ubuntu_advantage_on_bus(bus: dbus.bus, mode: str):
-    """ Installs ubuntu_advantage mock on the bus """
-
-    # Ubuntu Advantage subscription state
-    subscription_state = dbus.Boolean(True)
-    if mode == "subscription_disabled":
-        subscription_state = dbus.Boolean(False)
-
-    service = dbus.service.BusName(
-        "com.canonical.UbuntuAdvantage",
-        bus,
-        allow_replacement=True,
-        replace_existing=True,
-        do_not_queue=True)
-
-    dbusmock.mockobject.DBusMockObject(
-        service, "/com/canonical/UbuntuAdvantage/Manager",
-        "com.canonical.UbuntuAdvantage.Manager",
-        {"Attached": subscription_state},
-        "/tmp/ubuntu-advantage-mock.log",
-        False)
 
 def ubuntu_proxy_manager_on_bus(bus: dbus.bus, mode: str):
     """ Installs ubuntu-proxy-manager mock on the bus """

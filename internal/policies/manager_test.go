@@ -1,7 +1,6 @@
 package policies_test
 
 import (
-	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -11,22 +10,17 @@ import (
 	"encoding/binary"
 	"encoding/pem"
 	"errors"
-	"fmt"
-	"io"
 	"math/big"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
 	"github.com/godbus/dbus/v5"
-	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/termie/go-shutil"
-	"github.com/ubuntu/adsys/internal/consts"
 	"github.com/ubuntu/adsys/internal/policies"
 	"github.com/ubuntu/adsys/internal/policies/certificate"
 	"github.com/ubuntu/adsys/internal/testutils"
@@ -40,16 +34,11 @@ func TestApplyPolicies(t *testing.T) {
 
 	bus := testutils.NewDbusConn(t)
 
-	subscriptionDbus := bus.Object(consts.SubscriptionDbusRegisteredName,
-		dbus.ObjectPath(consts.SubscriptionDbusObjectPath))
-
 	tests := map[string]struct {
 		policiesDir                     string
 		secondCallWithNoRules           bool
 		scriptSessionEndedForSecondCall bool
 		makeDirReadOnly                 string
-		isNotSubscribed                 bool
-		secondCallWithNoSubscription    bool
 		noUbuntuProxyManager            bool
 		backendOfflineError             bool
 
@@ -59,11 +48,6 @@ func TestApplyPolicies(t *testing.T) {
 		"Succeed if checking for backend online status returns an error":             {backendOfflineError: true, policiesDir: "all_entry_types"},
 		"Second call with no rules deletes everything":                               {policiesDir: "all_entry_types", secondCallWithNoRules: true, scriptSessionEndedForSecondCall: true},
 		"Second call with no rules does not remove scripts if session has not ended": {policiesDir: "all_entry_types", secondCallWithNoRules: true, scriptSessionEndedForSecondCall: false},
-
-		// no subscription filterings
-		"No subscription is only dconf content":                                             {policiesDir: "all_entry_types", isNotSubscribed: true},
-		"Second call with no subscription should remove everything but dconf content":       {policiesDir: "all_entry_types", secondCallWithNoSubscription: true, scriptSessionEndedForSecondCall: true},
-		"Second call with no subscription does not remove scripts if session has not ended": {policiesDir: "all_entry_types", secondCallWithNoSubscription: true, scriptSessionEndedForSecondCall: false},
 
 		// dynamic values
 		"Dynamic values are expanded before applying": {policiesDir: "dynamic_values"},
@@ -83,9 +67,6 @@ func TestApplyPolicies(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			// We change the dbus returned values to simulate a subscription
-			//t.Parallel()
-
 			pols, err := policies.NewFromCache(context.Background(), filepath.Join("testdata", "cache", "policies", tc.policiesDir))
 			require.NoError(t, err, "Setup: can not load policies list")
 			defer pols.Close()
@@ -109,12 +90,6 @@ func TestApplyPolicies(t *testing.T) {
 			require.NoError(t, err, "Setup: can not create loadedPoliciesFile dir")
 			err = os.WriteFile(loadedPoliciesFile, []byte("someprofile (enforce)\n"), 0600)
 			require.NoError(t, err, "Setup: can not create loadedPoliciesFile")
-
-			status := !tc.isNotSubscribed
-			require.NoError(t, subscriptionDbus.SetProperty(consts.SubscriptionDbusInterface+".Attached", status), "Setup: can not set subscription status to %q", status)
-			defer func() {
-				require.NoError(t, subscriptionDbus.SetProperty(consts.SubscriptionDbusInterface+".Attached", false), "Teardown: can not restore subscription status")
-			}()
 
 			certificateManager, err := certificate.New("example.com",
 				certificate.WithStateDir(filepath.Join(certRootDir, "state")),
@@ -162,25 +137,7 @@ func TestApplyPolicies(t *testing.T) {
 				testutils.MakeReadOnly(t, filepath.Join(fakeRootDir, tc.makeDirReadOnly))
 			}
 
-			// capture log output (set to stderr, but captured when loading logrus)
-			r, w, err := os.Pipe()
-			require.NoError(t, err, "Setup: pipe shouldn’t fail")
-			orig := logrus.StandardLogger().Out
-			logrus.StandardLogger().SetOutput(w)
-
 			err = m.ApplyPolicies(context.Background(), "hostname", true, &pols)
-
-			logrus.StandardLogger().SetOutput(orig)
-			w.Close()
-
-			var out bytes.Buffer
-			_, errCopy := io.Copy(&out, r)
-			require.NoError(t, errCopy, "Setup: Couldn't copy logs to buffer")
-
-			if tc.isNotSubscribed {
-				want := fmt.Sprintf("Rules from the following policy types will be filtered out as the machine is not enrolled to Ubuntu Pro: %s", strings.Join(policies.ProOnlyRules, ", "))
-				require.Contains(t, out.String(), want, "ApplyPolicy should have logged the filtered rules")
-			}
 
 			if tc.wantErr {
 				require.Error(t, err, "ApplyPolicy should return an error but got none")
@@ -190,7 +147,7 @@ func TestApplyPolicies(t *testing.T) {
 
 			// Fake starting scripts session when we ran scripts
 			runningFlag := filepath.Join(runDir, "machine", "scripts", ".running")
-			if _, err := os.Stat(filepath.Dir(runningFlag)); err == nil && !tc.isNotSubscribed && tc.policiesDir != "dconf_failing" {
+			if _, err := os.Stat(filepath.Dir(runningFlag)); err == nil && tc.policiesDir != "dconf_failing" {
 				require.NoError(t, os.WriteFile(runningFlag, nil, 0600), "Setup: can't mimick session in progress")
 			}
 
@@ -198,16 +155,9 @@ func TestApplyPolicies(t *testing.T) {
 				require.NoError(t, os.Remove(runningFlag), "Setup: can not remove .running file before second call")
 			}
 
-			var runSecondCall bool
 			if tc.secondCallWithNoRules {
-				runSecondCall = true
 				pols, err = policies.New(context.Background(), nil, "")
 				require.NoError(t, err, "Setup: can not empty policies before second call")
-			} else if tc.secondCallWithNoSubscription {
-				runSecondCall = true
-				require.NoError(t, subscriptionDbus.SetProperty(consts.SubscriptionDbusInterface+".Attached", false), "Setup: can not set subscription status for second call to disabled")
-			}
-			if runSecondCall {
 				err = m.ApplyPolicies(context.Background(), "hostname", true, &pols)
 				require.NoError(t, err, "ApplyPolicy should return no error but got one")
 			}
@@ -563,45 +513,6 @@ func TestLastUpdateFor(t *testing.T) {
 
 			assert.True(t, got.After(start), "expected got after start")
 			assert.True(t, got.Before(end), "expected got before end")
-		})
-	}
-}
-
-func TestGetSubscriptionState(t *testing.T) {
-	//t.Parallel()
-
-	bus := testutils.NewDbusConn(t)
-	subscriptionDbus := bus.Object(consts.SubscriptionDbusRegisteredName,
-		dbus.ObjectPath(consts.SubscriptionDbusObjectPath))
-
-	hostname, err := os.Hostname()
-	require.NoError(t, err, "Setup: failed to get hostname for tests.")
-
-	tests := map[string]struct {
-		status bool
-
-		want bool
-	}{
-		"Returns enablement status (enabled)":  {status: true, want: true},
-		"Returns enablement status (disabled)": {status: false, want: false},
-	}
-
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			// We change the dbus returned values to simulate a subscription
-			//t.Parallel()
-
-			require.NoError(t, subscriptionDbus.SetProperty(consts.SubscriptionDbusInterface+".Attached", tc.status), "Setup: can not set subscription status to %q", tc.status)
-			defer func() {
-				require.NoError(t, subscriptionDbus.SetProperty(consts.SubscriptionDbusInterface+".Attached", false), "Teardown: can not restore subscription status")
-			}()
-
-			cacheDir, runDir := t.TempDir(), t.TempDir()
-			m, err := policies.NewManager(bus, hostname, mockBackend{}, policies.WithCacheDir(cacheDir), policies.WithRunDir(runDir))
-			require.NoError(t, err, "Setup: couldn’t get a new policy manager")
-
-			got := m.GetSubscriptionState(context.Background())
-			assert.Equal(t, tc.want, got, "GetStatus should return %q but got %q", tc.want, got)
 		})
 	}
 }

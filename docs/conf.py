@@ -141,7 +141,7 @@ sitemap_excludes = [
 # Template and asset locations #
 ################################
 
-html_static_path = ["_static"]
+html_static_path = []
 # Publishes context7.json as-is at the site root.
 html_extra_path = ["context7.json"]
 templates_path = ["_templates"]
@@ -262,7 +262,6 @@ exclude_patterns = [
 
 # Adds custom CSS files, located under 'html_static_path'
 html_css_files = [
-        "pro_block.css",
         "https://assets.ubuntu.com/v1/d86746ef-cookie_banner.css"
 ]
 

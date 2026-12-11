@@ -7,11 +7,6 @@ myst:
 (howto::certificates-manage)=
 # Manage enrolled certificates
 
-```{include} ../../pro_content_notice.txt
-    :start-after: <!-- Include start pro -->
-    :end-before: <!-- Include end pro -->
-```
-
 Use `adsysctl certificate` to inspect and manage certificates enrolled by ADSys with the native LDAP enrollment method. The shorter alias `adsysctl cert` is also available.
 
 These commands are machine-scoped. They operate only on certificates enrolled through the `ldap` method. With the legacy `cepces` method, they make no changes and point administrators to `getcert`, because those certificates are tracked by `certmonger`.

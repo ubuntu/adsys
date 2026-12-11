@@ -62,8 +62,7 @@ External resources <external-links>
 
 ## Features
 
-Overview of ADSys' standard features and features enabled with a Pro
-subscription.
+Overview of ADSys features.
 
 ```{toctree}
 :titlesonly:
