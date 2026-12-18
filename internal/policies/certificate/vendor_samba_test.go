@@ -11,6 +11,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestCEPCESDirectoryCAChain(t *testing.T) {
+	t.Parallel()
+
+	cmd := exec.Command("/usr/bin/python3", "-B", "testdata/test_directory_ca_chain.py")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, "CEPCES CA chain tests failed:\n%s", out)
+}
+
 // TestVendoredSambaMatchesPatchSeries checks that the vendored Samba code is the
 // upstream snapshot kept in .github/samba with the patch series from
 // .github/samba/_patches applied on top.
