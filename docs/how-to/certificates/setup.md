@@ -70,3 +70,17 @@ On the Windows side, the following roles must be installed and configured:
 * `Certification Authority`
 * `Certificate Enrollment Policy Web Service`
 * `Certificate Enrollment Web Service`
+
+Network Device Enrollment Service (NDES) is not required. ADSys retrieves the
+issuing CA's chain from Active Directory before contacting CEP/CES. Publish the
+root CA certificate in the forest's `Certification Authorities` container and
+any intermediate CA certificates in its `AIA` container, under
+`CN=Public Key Services,CN=Services,CN=Configuration,<forest DN>`.
+ADSys adds only the root of the discovered chain to the system trust store.
+Configure the CEP/CES HTTPS servers to send the intermediate certificates
+required to validate their server certificates.
+
+If the chain is not published in AD, ADSys retains the NDES fallback. You can
+instead provision the required CA certificates in Ubuntu's system trust store
+before enrollment. This also applies when using an explicit HTTPS policy server
+that has no issuing CA certificate discovered through LDAP.

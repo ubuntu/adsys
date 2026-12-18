@@ -17,9 +17,12 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import configparser
+import hashlib
 import os
 import operator
 import requests
+import tempfile
+from time import monotonic
 from vendor_samba.gp.gpclass import gp_pol_ext, gp_applier, GPOSTATE
 from samba import Ldb
 from ldb import SCOPE_SUBTREE, SCOPE_BASE
@@ -27,7 +30,7 @@ from samba.auth import system_session
 from vendor_samba.gp.gpclass import get_dc_hostname
 import base64
 from shutil import which
-from subprocess import Popen, PIPE, TimeoutExpired
+from subprocess import Popen, PIPE, TimeoutExpired, run
 import re
 import json
 from vendor_samba.gp.util.logging import log
@@ -40,7 +43,8 @@ except ModuleNotFoundError:
     log.error('python cryptography missing pkcs7 support. '
               'Certificate chain parsing will fail')
 from cryptography.hazmat.primitives.serialization import Encoding
-from cryptography.x509 import load_der_x509_certificate
+from cryptography.x509 import (load_der_x509_certificate, BasicConstraints,
+                               KeyUsage, ExtensionNotFound)
 from cryptography.hazmat.backends import default_backend
 from samba.common import get_string
 
@@ -225,6 +229,143 @@ def get_supported_templates(server):
     return out.strip().split()
 
 
+def directory_ca_chain(ca, ldb):
+    """Find a CA path ending at a root published in Certification Authorities."""
+    if 'cACertificate' not in ca:
+        return []
+
+    certificates = {}
+    roots = set()
+
+    def add_certificate(der):
+        cert = load_der_x509_certificate(der, default_backend())
+        if not cert.extensions.get_extension_for_class(BasicConstraints).value.ca:
+            raise ValueError('Certificate is not a CA')
+        try:
+            if not cert.extensions.get_extension_for_class(KeyUsage).value.key_cert_sign:
+                raise ValueError('Certificate cannot sign certificates')
+        except ExtensionNotFound:
+            pass
+        certificates[der] = cert
+        return cert
+
+    issuer = base64.b64decode(ca['cACertificate'])
+    add_certificate(issuer)
+    for container in ('Certification Authorities', 'AIA'):
+        if container == 'AIA' and not roots:
+            return []
+        dn = 'CN=%s,CN=Public Key Services,CN=Services,%s' % (
+            container, ldb.get_config_basedn())
+        try:
+            entries = ldb.search(dn, SCOPE_SUBTREE, '(cACertificate=*)',
+                                 ['cACertificate'])
+        except Exception as e:
+            log.warn('Could not read CA certificates from %s: %s' % (dn, e))
+            continue
+        for entry in entries:
+            if 'cACertificate' not in entry:
+                continue
+            for value in entry['cACertificate']:
+                der = bytes(value)
+                try:
+                    cert = add_certificate(der)
+                except (ValueError, ExtensionNotFound) as e:
+                    log.warn('Ignoring invalid CA certificate in %s: %s' % (dn, e))
+                    continue
+                if container == 'Certification Authorities' and cert.subject == cert.issuer:
+                    roots.add(der)
+
+    # Leave time for the legacy fallback within ADSys's enrollment timeout.
+    deadline = monotonic() + 2
+
+    def time_left():
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise TimeoutError('Directory CA chain search timed out')
+        return remaining
+
+    # OpenSSL is installed with ca-certificates. Use its path validation rather
+    # than duplicating signature and validity checks in Python.
+    with tempfile.TemporaryDirectory(prefix='adsys-ca-chain-') as work:
+        paths = {}
+        candidates = sorted(certificates)
+        for der, cert in certificates.items():
+            time_left()
+            path = os.path.join(work, hashlib.sha256(der).hexdigest() + '.crt')
+            with open(path, 'wb') as output:
+                output.write(cert.public_bytes(Encoding.PEM))
+            paths[der] = path
+
+        def valid_path(chain):
+            # OpenSSL does not count the target CA toward path-length limits.
+            # Count non-self-issued CAs below each parent, including the target.
+            subordinate_cas = 0
+            for der in chain:
+                cert = certificates[der]
+                limit = cert.extensions.get_extension_for_class(BasicConstraints).value.path_length
+                if limit is not None and subordinate_cas > limit:
+                    return False
+                if cert.subject != cert.issuer:
+                    subordinate_cas += 1
+            untrusted = os.path.join(work, 'untrusted.pem')
+            with open(untrusted, 'wb') as output:
+                for der in chain[:-1]:
+                    output.write(certificates[der].public_bytes(Encoding.PEM))
+            for der in chain:
+                command = ['openssl', 'verify', '-check_ss_sig',
+                           '-trusted', paths[chain[-1]]]
+                if len(chain) > 1:
+                    command.extend(['-untrusted', untrusted])
+                result = run(command + [paths[der]], stdout=PIPE, stderr=PIPE,
+                             timeout=time_left(), check=False)
+                if result.returncode != 0:
+                    return False
+            return True
+
+        def find_path(chain):
+            der = chain[-1]
+            if der in roots and valid_path(chain):
+                return chain
+            cert = certificates[der]
+            for parent in candidates:
+                time_left()
+                if parent in chain or certificates[parent].subject != cert.issuer:
+                    continue
+                result = find_path(chain + [parent])
+                if result:
+                    return result
+            return []
+
+        return [certificates[der] for der in find_path([issuer])]
+
+
+def get_directory_ca_files(ca, ldb, trust_dir):
+    """Return the AD chain by destination path, with the root last."""
+    try:
+        chain = directory_ca_chain(ca, ldb)
+    except Exception as e:
+        log.warn('Could not build the CA chain from Active Directory: %s' % e)
+        return {}
+    files = {}
+    name_hash = hashlib.sha256(ca['name'].encode()).hexdigest()
+    for cert in chain:
+        fingerprint = hashlib.sha256(cert.public_bytes(Encoding.DER)).hexdigest()
+        path = os.path.join(trust_dir, '%s.directory.%s.crt' % (name_hash, fingerprint))
+        files[path] = cert.public_bytes(Encoding.PEM)
+    return files
+
+
+def write_directory_ca_files(files):
+    for path, pem in files.items():
+        try:
+            with open(path, 'xb') as output:
+                output.write(pem)
+        except FileExistsError:
+            with open(path, 'rb') as source:
+                if source.read() != pem:
+                    raise ValueError('Existing CA file does not match: %s' % path)
+
+
 def getca(ca, url, trust_dir):
     """Fetch Certificate Chain from the CA."""
     root_cert = os.path.join(trust_dir, '%s.crt' % ca['name'])
@@ -293,44 +434,70 @@ def changed(new_data, old_data):
     return any((new_data[k] != old_data[k] if k in old_data else False)
             for k in new_data.keys())
 
-def cert_enroll(ca, ldb, trust_dir, private_dir, auth='Kerberos'):
-    """Install the root certificate chain."""
-    data = dict({'files': [], 'templates': []}, **ca)
+def legacy_ca_files(name, trust_dir, global_trust_dir, old_files):
+    """Return the legacy source and link pairs owned by this enrollment."""
+    sources = [os.path.join(trust_dir, '%s.crt' % name)]
+    numbered = re.compile(re.escape(name) + r'\.[0-9]+\.crt')
+    cached = set(old_files)
+    for src in old_files:
+        basename = os.path.basename(src)
+        if (numbered.fullmatch(basename) and src == os.path.join(trust_dir, basename)
+                and os.path.join(global_trust_dir, basename) in cached):
+            sources.append(src)
+    retired = []
+    for src in sources:
+        dst = os.path.join(global_trust_dir, os.path.basename(src))
+        if os.path.islink(dst) and os.readlink(dst) == src:
+            retired.extend([dst, src])
+    return retired
 
-    log.info("Try to get root or server certificates")
-    url = 'https://%s/CertSrv/mscep/mscep.dll/pkiclient.exe?' % ca['hostname']
-    root_certs = getca(ca, url, trust_dir)
-
-    data['files'].extend(root_certs)
-    global_trust_dir = find_global_trust_dir()
-    for src in root_certs:
+def link_ca_files(ca_files, global_trust_dir):
+    """Link CA files into system trust."""
+    links = []
+    for src in ca_files:
         # Symlink the certs to global trust dir
         dst = os.path.join(global_trust_dir, os.path.basename(src))
         try:
             os.symlink(src, dst)
-            data['files'].append(dst)
             log.info("Created symlink: %s -> %s" % (src, dst))
         except PermissionError:
             log.warn('Failed to symlink root certificate to the'
                      ' admin trust anchors')
+            continue
         except FileNotFoundError:
             log.warn('Failed to symlink root certificate to the'
                      ' admin trust anchors.'
                      ' The directory was not found', global_trust_dir)
+            continue
         except FileExistsError:
-            # If we're simply downloading a renewed cert, the symlink
-            # already exists. Ignore the FileExistsError. Preserve the
-            # existing symlink in the unapply data.
-            data['files'].append(dst)
+            if not os.path.islink(dst) or os.readlink(dst) != src:
+                continue
+        links.append(dst)
+    return links
 
+def refresh_ca_trust(*, removed=False, fresh=False, required=False):
     update = update_ca_command()
     log.info("Running %s" % (update))
     if update is not None:
-        ret = Popen([update]).wait()
+        command = [update]
+        if (removed or fresh) and os.path.basename(update) == 'update-ca-certificates':
+            command.append('--fresh')
+        ret = Popen(command).wait()
         if ret != 0:
+            if required:
+                raise RuntimeError('Failed to run %s' % update)
             log.error('Failed to run %s' % (update))
+    elif required and not removed:
+        raise RuntimeError('No command to update system CA trust')
 
-    # Setup Certificate Auto Enrollment
+def remove_ca_files(files):
+    for path in files:
+        if os.path.lexists(path):
+            os.unlink(path)
+
+def cert_enroll(ca, ldb, trust_dir, private_dir, data, supported_templates=None,
+                auth='Kerberos'):
+    """Set up certificate tracking after installing CA trust."""
     getcert = which('getcert')
     cepces_submit = find_cepces_submit()
     if getcert is not None and cepces_submit is not None:
@@ -344,10 +511,11 @@ def cert_enroll(ca, ldb, trust_dir, private_dir, auth='Kerberos'):
             if p.returncode == 2:
                 log.info('The CA [%s] already exists' % ca['name'])
             else:
-                data = {'Error': err.decode(), 'CA': ca['name']}
-                log.error('Failed to add Certificate Authority', data)
+                log.error('Failed to add Certificate Authority',
+                          {'Error': err.decode(), 'CA': ca['name']})
 
-        supported_templates = get_supported_templates(ca['hostname'])
+        if supported_templates is None:
+            supported_templates = get_supported_templates(ca['hostname'])
         log.debug(f"Supported templates for CA \"{ca['name']}\": {supported_templates}")
         for template in supported_templates:
             attrs = fetch_template_attrs(ldb, template)
@@ -365,70 +533,136 @@ def cert_enroll(ca, ldb, trust_dir, private_dir, auth='Kerberos'):
                 if p.returncode == 2:
                     log.info('The template [%s] already exists' % (nickname))
                 else:
-                    data = {'Error': err.decode(), 'Certificate': nickname}
-                    log.error('Failed to request certificate', data)
-
-            if data.get('files') is not None:
-                data['files'].extend([keyfile, certfile])
-
-            if data.get('templates') is not None:
-                data['templates'].append(nickname)
-        if update is not None:
-            ret = Popen([update]).wait()
-            if ret != 0:
-                log.error('Failed to run %s' % (update))
+                    log.error('Failed to request certificate',
+                              {'Error': err.decode(), 'Certificate': nickname})
+                    continue
+            data['files'].extend([keyfile, certfile])
+            data['templates'].append(nickname)
+        refresh_ca_trust()
     else:
         log.warn('certmonger and cepces must be installed for ' +
                  'certificate auto enrollment to work')
-    return json.dumps(data)
 
 class gp_cert_auto_enroll_ext(gp_pol_ext, gp_applier):
     def __str__(self):
         return r'Cryptography\AutoEnrollment'
 
-    def unapply(self, guid, attribute, value):
+    def remove_enrollment(self, attribute, data, keep_files=()):
         ca_cn = base64.b64decode(attribute)
-        data = json.loads(value)
         getcert = which('getcert')
         if getcert is not None:
             Popen([getcert, 'remove-ca', '-c', ca_cn]).wait()
             for nickname in data['templates']:
                 Popen([getcert, 'stop-tracking', '-i', nickname]).wait()
-        for f in data['files']:
-            if os.path.exists(f):
-                if os.path.exists(f):
-                    os.unlink(f)
+        remove_ca_files(f for f in data['files'] if f not in keep_files)
+
+    def unapply(self, guid, attribute, value):
+        data = json.loads(value)
+        if 'files' in data:
+            self.remove_enrollment(attribute, data)
+        remove_ca_files(data.get('pending_directory_files', []))
+        remove_ca_files(data.get('retired_directory_files', []))
+        if any(data.get(key) for key in ('directory_files', 'pending_directory_files',
+                                         'retired_directory_files')):
+            refresh_ca_trust(removed=True, required=True)
         self.cache_remove_attribute(guid, attribute)
 
-    def apply(self, guid, ca, applier_func, *args, **kwargs):
+    def save_enrollment(self, guid, attribute, data):
+        self.cache_add_attribute(guid, attribute, json.dumps(data), replace=True)
+
+    def clean_directory_files(self, guid, attribute, data, key):
+        if key not in data:
+            return
+        remove_ca_files(data[key])
+        refresh_ca_trust(removed=True, required=True)
+        del data[key]
+        if data:
+            self.save_enrollment(guid, attribute, data)
+        else:
+            self.cache_remove_attribute(guid, attribute)
+
+    def apply(self, guid, ca, ldb, trust_dir, private_dir, auth='Kerberos'):
         attribute = base64.b64encode(ca['name'].encode()).decode()
-        # If the policy has changed, unapply, then apply new policy
         old_val = self.cache_get_attribute_value(guid, attribute)
         old_data = json.loads(old_val) if old_val is not None else {}
+        self.clean_directory_files(guid, attribute, old_data, 'pending_directory_files')
+        self.clean_directory_files(guid, attribute, old_data, 'retired_directory_files')
+        old_directory_files = old_data.get('directory_files', [])
+        global_trust_dir = find_global_trust_dir()
+        chain = get_directory_ca_files(ca, ldb, trust_dir)
+        root = list(chain)[-1:]
+        links = [os.path.join(global_trust_dir, os.path.basename(f)) for f in root]
+        paths = links + list(chain)
+        pending = [f for f in paths if not os.path.lexists(f) and f not in old_directory_files]
+        repairing_root = any(f in old_directory_files and not os.path.lexists(f)
+                             for f in links + root)
+        # A timeout can interrupt publication or repair before trust is rebuilt.
+        if pending:
+            old_data['pending_directory_files'] = pending
+        if repairing_root:
+            old_data['refresh_directory_trust'] = True
+        if pending or repairing_root:
+            self.save_enrollment(guid, attribute, old_data)
 
-        templates = []
-        if old_val is not None:
-            supported_templates = []
-            try:
+        try:
+            write_directory_ca_files(chain)
+            root_links = link_ca_files(root, global_trust_dir)
+            directory_files = list(chain) + root_links
+            if not root_links:
+                self.clean_directory_files(guid, attribute, old_data, 'pending_directory_files')
+                directory_files = old_directory_files
+            repair_trust = old_data.get('refresh_directory_trust', False)
+            if repair_trust or any(f not in old_directory_files for f in root_links):
+                refresh_ca_trust(fresh=repair_trust, required=True)
+                old_data.pop('refresh_directory_trust', None)
+
+            supported_templates = None
+            unchanged = False
+            if 'files' in old_data:
                 supported_templates = get_supported_templates(ca['hostname'])
-            except Exception as e:
-                raise e
-            log.debug(f"Supported templates for CA \"{ca['name']}\": {supported_templates}")
-            for template in supported_templates:
-                formatted = '%s.%s' % (ca['name'], template.decode())
-                templates.append(formatted)
+                templates = ['%s.%s' % (ca['name'], template.decode())
+                             for template in supported_templates]
+                unchanged = not old_data.get('retry_enrollment') and \
+                    not changed({'templates': templates, **ca}, old_data) and \
+                    self.cache_get_apply_state() != GPOSTATE.ENFORCE
 
-        new_data = { 'templates': templates, **ca }
-        if changed(new_data, old_data) or self.cache_get_apply_state() == GPOSTATE.ENFORCE:
-            self.unapply(guid, attribute, old_val)
-        # If policy is already applied and unchanged, skip application
-        if old_val is not None and not changed(new_data, old_data) and \
-                self.cache_get_apply_state() != GPOSTATE.ENFORCE:
-            return
+            retired = []
+            if root_links:
+                retired.extend(f for f in old_directory_files if f not in directory_files)
+                retired.extend(legacy_ca_files(ca['name'], trust_dir, global_trust_dir,
+                                               old_data.get('files', [])))
+            if unchanged:
+                data = {**old_data, **ca}
+                data['files'] = list(dict.fromkeys(old_data['files'] + directory_files))
+            else:
+                if 'files' in old_data:
+                    old_data['retry_enrollment'] = True
+                    self.save_enrollment(guid, attribute, old_data)
+                    self.remove_enrollment(attribute, old_data,
+                                           keep_files=old_directory_files + retired)
+                data = dict({'files': directory_files.copy(), 'templates': []}, **ca)
+                cached_root = any(os.path.islink(f) and os.path.isfile(f)
+                                  for f in old_directory_files)
+                if not root_links and not cached_root:
+                    log.info("Try to get root or server certificates")
+                    url = 'https://%s/CertSrv/mscep/mscep.dll/pkiclient.exe?' % ca['hostname']
+                    ca_files = getca(ca, url, trust_dir)
+                    data['files'].extend(ca_files)
+                    data['files'].extend(link_ca_files(ca_files, global_trust_dir))
+                    refresh_ca_trust()
+                cert_enroll(ca, ldb, trust_dir, private_dir, data, supported_templates, auth)
+        except Exception:
+            self.clean_directory_files(guid, attribute, old_data, 'pending_directory_files')
+            raise
 
-        # Apply the policy and log the changes
-        data = applier_func(*args, **kwargs)
-        self.cache_add_attribute(guid, attribute, data)
+        data.pop('pending_directory_files', None)
+        if directory_files:
+            data['directory_files'] = directory_files
+        if retired:
+            data['files'] = [f for f in data['files'] if f not in retired]
+            data['retired_directory_files'] = list(dict.fromkeys(retired))
+        self.save_enrollment(guid, attribute, data)
+        self.clean_directory_files(guid, attribute, data, 'retired_directory_files')
 
     def process_group_policy(self, deleted_gpo_list, changed_gpo_list,
                              trust_dir=None, private_dir=None):
@@ -536,16 +770,14 @@ class gp_cert_auto_enroll_ext(gp_pol_ext, gp_applier):
                     cas = fetch_certification_authorities(ldb)
                     log.debug(f'Fetched the following CAs: {cas}')
                     for _ca in cas:
+                        ca_names.append(_ca['name'])
                         try:
-                            self.apply(guid, _ca, cert_enroll, _ca, ldb, trust_dir, private_dir)
+                            self.apply(guid, _ca, ldb, trust_dir, private_dir)
                         except Exception as e:
                             log.warn(f"Could not enroll to CA {_ca['name']}: {e}")
-                            continue
-                        ca_names.append(_ca['name'])
                 # If EndPoint.URI starts with "HTTPS//":
                 elif ca['URL'].lower().startswith('https://'):
-                    self.apply(guid, ca, cert_enroll, ca, ldb, trust_dir,
-                               private_dir, auth=ca['auth'])
+                    self.apply(guid, ca, ldb, trust_dir, private_dir, auth=ca['auth'])
                     ca_names.append(ca['name'])
                 else:
                     edata = { 'endpoint': ca['URL'] }
@@ -566,13 +798,12 @@ class gp_cert_auto_enroll_ext(gp_pol_ext, gp_applier):
         else:
             cas = fetch_certification_authorities(ldb)
             for ca in cas:
+                ca_names.append(ca['name'])
                 try:
-                    self.apply(guid, ca, cert_enroll, ca, ldb, trust_dir, private_dir)
+                    self.apply(guid, ca, ldb, trust_dir, private_dir)
                 except Exception as e:
                     log.warn(f"Could not enroll to CA {ca['name']}: {e}")
-                    continue
-                ca_names.append(ca['name'])
-        log.debug(f'Enrolled to the following CAs: {ca_names}')
+        log.debug(f'Configured CAs: {ca_names}')
         return ca_names
 
     def rsop(self, gpo):

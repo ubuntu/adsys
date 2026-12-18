@@ -164,14 +164,16 @@ class gp_log:
                 item.attrib['count'] = '%d' % (len(apply_log) - 1)
                 item.attrib['value'] = guid
 
-    def store(self, gp_ext_name, attribute, old_val):
+    def store(self, gp_ext_name, attribute, old_val, *, replace=False):
         ''' Store an attribute in the gp_log
         param gp_ext_name   - Name of the extension applying policy
         param attribute     - The attribute being modified
         param old_val       - The value of the attribute prior to policy
                               application
+        replace     - Update an owned value, even during enforcement
         '''
-        if self._state == GPOSTATE.UNAPPLY or self._state == GPOSTATE.ENFORCE:
+        if self._state == GPOSTATE.UNAPPLY or \
+                (self._state == GPOSTATE.ENFORCE and not replace):
             return None
         user_obj = self.gpdb.find('user[@name="%s"]' % self.user)
         guid_obj = user_obj.find('guid[@value="%s"]' % self.guid)
@@ -184,7 +186,9 @@ class gp_log:
         if attr is None:
             attr = etree.SubElement(ext, 'attribute')
             attr.attrib['name'] = attribute
-            attr.text = old_val
+        elif not replace:
+            return
+        attr.text = old_val
 
     def retrieve(self, gp_ext_name, attribute):
         ''' Retrieve a stored attribute from the gp_log
@@ -385,16 +389,17 @@ class gp_applier(object):
     '''
     __metaclass__ = ABCMeta
 
-    def cache_add_attribute(self, guid, attribute, value):
+    def cache_add_attribute(self, guid, attribute, value, *, replace=False):
         '''Add an attribute and value to the Group Policy cache
         guid        - The GPO guid which applies this policy
         attribute   - The attribute name of the policy being applied
         value       - The value of the policy being applied
+        replace     - Update ownership without deleting the committed value first
 
         Normally called by the subclass apply() function after applying policy.
         '''
         self.gp_db.set_guid(guid)
-        self.gp_db.store(str(self), attribute, value)
+        self.gp_db.store(str(self), attribute, value, replace=replace)
         self.gp_db.commit()
 
     def cache_remove_attribute(self, guid, attribute):
