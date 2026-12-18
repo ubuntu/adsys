@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 	"time"
 
@@ -15,7 +14,6 @@ import (
 	"github.com/ubuntu/adsys/internal/authorizer"
 	"github.com/ubuntu/adsys/internal/consts"
 	log "github.com/ubuntu/adsys/internal/grpc/logstreamer"
-	"github.com/ubuntu/adsys/internal/policies"
 	"github.com/ubuntu/adsys/internal/stdforward"
 	"github.com/ubuntu/decorate"
 	"google.golang.org/grpc"
@@ -128,21 +126,9 @@ func (s *Service) Status(_ *adsys.Empty, stream adsys.Service_StatusServer) (err
 		}
 	}
 
-	ubuntuProStatus := gotext.Get("Ubuntu Pro subscription is not active on this machine. Rules belonging to the following policy types will not be applied:\n")
-	proOnlyRules := slices.Clone(policies.ProOnlyRules)
-	slices.Sort(proOnlyRules)
-	ubuntuProStatus = ubuntuProStatus + "  - " + strings.Join(proOnlyRules, "\n  - ")
-
-	subscriptionEnabled := s.policyManager.GetSubscriptionState(stream.Context())
-	if subscriptionEnabled {
-		ubuntuProStatus = gotext.Get("Ubuntu Pro subscription active.")
-	}
-
 	status := gotext.Get(`%s
 %s
 Next Refresh: %s
-
-%s
 
 Active Directory:
   %s
@@ -156,7 +142,6 @@ Daemon:
   Sudoers path: %s
   PolicyKit path: %s
   Apparmor path: %s`, updateMachine, updateUsers, nextRefresh,
-		ubuntuProStatus,
 		strings.Join(strings.Split(adInfo, "\n"), "\n  "),
 		timeout, socket, state.cacheDir, state.runDir, state.dconfDir,
 		state.sudoersDir, state.policyKitDir, state.apparmorDir)

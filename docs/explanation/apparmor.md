@@ -7,11 +7,6 @@ myst:
 (exp::apparmor)=
 # Managing AppArmor profiles
 
-```{include} ../pro_content_notice.txt
-    :start-after: <!-- Include start pro -->
-    :end-before: <!-- Include end pro -->
-```
-
 The AppArmor manager allows to enforce custom [AppArmor](https://apparmor.net/) profiles on the client.
 
 Custom AppArmor profiles can be enforced on a:
@@ -72,9 +67,7 @@ When set disabled / not configured, ADSys will unload any previously loaded prof
 
 AppArmor supports confining executables on a user-by-user basis via the [`pam_apparmor` PAM module](https://gitlab.com/apparmor/apparmor/-/wikis/Pam_apparmor). The module allows applications to confine authenticated users into subprofiles based on group names, user names, or a default profile. To accomplish this, `pam_apparmor` needs to be registered as a PAM session module. A [working example](https://gitlab.com/apparmor/apparmor/-/wikis/Pam_apparmor_example) can be found on the official AppArmor repository wiki.
 
-The form accepts a path to a single file, relative to the `apparmor/` directory of your assets sharing file system.
-
-![User profile entry example](../images/explanation/apparmor/apparmor-user-ui.png)
+The form accepts a path to a single file, relative to the `apparmor/` directory of your assets sharing file system (for example, `users/privileged_user`).
 
 ### Installing the AppArmor PAM module
 

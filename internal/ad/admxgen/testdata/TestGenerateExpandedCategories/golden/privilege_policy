@@ -12,8 +12,6 @@
         Note: default system value is used for "Not Configured" and enforced if "Disabled".
 
         Supported on Ubuntu 20.04.
-
-        An Ubuntu Pro subscription on the client is required to apply this policy.
       metaenabled: '{"20.04":{"empty":"''''","meta":"s"},"all":{"empty":"''''","meta":"s"}}'
       metadisabled: '{"20.04":{"meta":"s"},"all":{"meta":"s"}}'
       class: Machine

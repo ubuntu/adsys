@@ -7,11 +7,6 @@ myst:
 (howto::certificates-vpn)=
 # Using a VPN with certificate auto-enrollment
 
-```{include} ../../pro_content_notice.txt
-    :start-after: <!-- Include start pro -->
-    :end-before: <!-- Include end pro -->
-```
-
 This guide is designed to help you develop an understanding of how to efficiently implement and manage certificate auto-enrollment, ensuring your systems remain secure and compliant with organizational policies.
 
 ## What you need

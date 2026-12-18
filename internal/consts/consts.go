@@ -106,13 +106,3 @@ const (
 	// SystemdDbusServiceInterface is the interface we are using to access service unit objects.
 	SystemdDbusServiceInterface = "org.freedesktop.systemd1.Service"
 )
-
-// Ubuntu Advantage related properties.
-const (
-	// SubscriptionDbusRegisteredName is the well-known name of UA on dbus.
-	SubscriptionDbusRegisteredName = "com.canonical.UbuntuAdvantage"
-	// SubscriptionDbusObjectPath  is the path under which our AD service is registered.
-	SubscriptionDbusObjectPath = "/com/canonical/UbuntuAdvantage/Manager"
-	// SubscriptionDbusInterface is the interface we are using for access dbus properties.
-	SubscriptionDbusInterface = "com.canonical.UbuntuAdvantage.Manager"
-)

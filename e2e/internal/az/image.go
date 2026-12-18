@@ -137,12 +137,8 @@ func (i Image) isDailyImage() bool {
 
 // isProImage reports whether the image is an Ubuntu Pro one.
 //
-// The SKU filter is passed to the CLI, which matches it as a substring, so
-// asking for "minimal" also returns "pro-minimal". Those images carry Ubuntu
-// Pro preconfigured, which is exactly the state the tests set up and assert on
-// themselves: one scenario checks that Pro-only policy managers are filtered
-// out on a machine that is not subscribed, and the other attaches a
-// subscription of its own.
+// The CLI's "minimal" filter also matches "pro-minimal". Exclude images
+// with Ubuntu Pro preconfigured so tests run without a subscription.
 func (i Image) isProImage() bool {
 	return strings.HasPrefix(i.SKU, "pro-") || i.SKU == "pro"
 }

@@ -22,11 +22,8 @@ func TestLatestStable(t *testing.T) {
 			wantVersion: "26.04.202607150",
 		},
 
-		// The SKU filter is applied by the CLI as a substring, so a request
-		// for "minimal" also returns "pro-minimal". Ubuntu Pro images are not
-		// interchangeable with the plain ones here: the scenarios decide for
-		// themselves whether the machine is subscribed. Reproduce the case
-		// that made this visible, where the Pro image was the newer build.
+		// The CLI's "minimal" filter also matches "pro-minimal", even
+		// when the Pro image is newer than the unsubscribed image.
 		"Ignores Ubuntu Pro images even when they are newer": {
 			images: az.Images{
 				minimal("ubuntu-26_04-lts", "minimal", "26.04.202607150"),

@@ -1,5 +1,4 @@
-// Package main provides a script that applies and asserts non-Pro policies on
-// the provisioned Ubuntu client.
+// Package main tests dconf policies on the provisioned Ubuntu client.
 package main
 
 import (
@@ -34,7 +33,7 @@ func run() int {
 	)
 	cmd.Usage = fmt.Sprintf(`go run ./%s [options]
 
-Apply and assert non-Pro policies on the Ubuntu client.
+Apply and assert dconf policies on the Ubuntu client.
 
 These policies are configured in the e2e/assets/gpo directory, and described as
 part of the ADSys QA Plan document.
@@ -111,11 +110,6 @@ echo ok`, strings.Join(systemGdmProfileDirs, " "), adsysGdmProfile), "ok"); err 
 	// policy is enforced from there through the locks adsys writes.
 	if err := rootClient.RequireEqual(ctx, fmt.Sprintf("tail -n 2 %s", adsysGdmProfile),
 		"system-db:gdm\nsystem-db:machine"); err != nil {
-		return err
-	}
-
-	// Pro policies should not be applied yet
-	if err := rootClient.RequireEqual(ctx, "gsettings get org.gnome.system.proxy.ftp host", "''"); err != nil {
 		return err
 	}
 

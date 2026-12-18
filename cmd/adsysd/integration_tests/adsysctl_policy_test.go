@@ -627,18 +627,6 @@ func TestPolicyUpdate(t *testing.T) {
 			args:      []string{`adsystestuser`, "adsystestuser@example.com.krb5"},
 		},
 
-		// subscriptions
-		"No subscription means dconf only": {
-			systemAnswer: "subscription_disabled",
-			args:         []string{"-m"},
-			krb5ccname:   "-",
-			krb5ccNamesState: []krb5ccNamesWithState{
-				{
-					src:     "ccache_EXAMPLE.COM",
-					machine: true,
-				},
-			}},
-
 		// Specific manager functionality
 		"Does not error when D-Bus proxy object is not available": {
 			args:       []string{"-m"},
