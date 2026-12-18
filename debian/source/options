@@ -1,0 +1,15 @@
+# Keep dpkg-source's default excludes; explicit tar-ignore entries replace them.
+tar-ignore
+tar-ignore = */docs/.venv
+tar-ignore = */docs/_build
+tar-ignore = */docs/_dev/.doctrees
+tar-ignore = */docs/_dev/.wordlist.dic
+tar-ignore = */docs/_dev/update
+tar-ignore = */docs/_dev/NEWFILES.txt
+tar-ignore = */docs/_dev/node_modules
+tar-ignore = */docs/_dev/styles
+tar-ignore = */docs/_dev/vale.ini
+tar-ignore = */docs/_dev/warnings.txt
+tar-ignore = */docs/_dev/package.json
+tar-ignore = */docs/_dev/package-lock.json
+tar-ignore = __pycache__
