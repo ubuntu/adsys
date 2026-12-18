@@ -16,8 +16,6 @@ Note: -
 
 Supported on Ubuntu 22.04, 24.04, 26.04, 26.10, 27.04.
 
-An Ubuntu Pro subscription on the client is required to apply this policy.
-
 
 
 <span style="font-size: larger;">**Metadata**</span>

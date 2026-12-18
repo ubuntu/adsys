@@ -12,9 +12,6 @@ Note: -
  * Disabled: This disallows any Active Directory group or user to become an administrator of the client even if it is defined in a parent GPO of the hierarchy tree.
 
 
-An Ubuntu Pro subscription on the client is required to apply this policy.
-
-
 
 <span style="font-size: larger;">**Metadata**</span>
 
