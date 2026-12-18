@@ -11,9 +11,6 @@ Note: -
  * Disabled: This denies root privileges to the predefined administrator groups (sudo and admin).
 
 
-An Ubuntu Pro subscription on the client is required to apply this policy.
-
-
 
 <span style="font-size: larger;">**Metadata**</span>
 
