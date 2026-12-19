@@ -14,7 +14,8 @@ concurrency:
 env:
   apt_dependencies: >-
     ca-certificates curl dconf-cli gcc gettext git libnss-wrapper libsmbclient-dev
-    libkrb5-dev libwbclient-dev pkg-config python3-coverage samba sudo
+    libkrb5-dev libwbclient-dev pkg-config python3-coverage python3-cryptography
+    python3-requests samba sudo
     libglib2.0-dev gvfs libpam0g-dev
 
 jobs:
