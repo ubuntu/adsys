@@ -36,6 +36,13 @@ func TestDecodePolicy(t *testing.T) {
 					Value: "1234",
 				},
 			}},
+		"one element, decimal value not ending with a null byte": {
+			want: []entry.Entry{
+				{
+					Key:   defaultKey,
+					Value: "10800000",
+				},
+			}},
 		"one element, multitext value": {
 			want: []entry.Entry{
 				{

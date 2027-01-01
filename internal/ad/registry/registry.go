@@ -248,6 +248,16 @@ func scanPolicyEntries(data []byte, atEOF bool) (advance int, token []byte, err 
 		}
 	}
 
+	// The size field gives the length of data, which can hold any byte: a DWORD such as 10800000
+	// (80 cb a4 00) does not end with a null character. Use it when it points at the closing bracket.
+	switch end, state := declaredEntryEnd(data, start+dataOffset); {
+	case state == entryComplete:
+		return end + 2, data[start+dataOffset : end], nil
+	case state == entryTruncated && !atEOF:
+		// Request more data rather than look for an end marker inside the data.
+		return start, nil, nil
+	}
+
 	// Scan until sectionEnd, marking end of word.
 	for i := start + dataOffset; i+sectionEndWidth-1 < len(data); i++ {
 		if bytes.Equal(data[i:i+sectionEndWidth], sectionEnd) ||
@@ -266,6 +276,56 @@ func scanPolicyEntries(data []byte, atEOF bool) (advance int, token []byte, err 
 	}
 	// Request more data.
 	return start, nil, nil
+}
+
+type entryState int
+
+const (
+	entryInvalid entryState = iota
+	entryTruncated
+	entryComplete
+)
+
+// declaredEntryEnd returns the index of the closing bracket of the entry whose key starts at pos,
+// as given by its size field. The state says whether that position holds the closing bracket,
+// whether more data is needed to tell, or whether the size field does not lead to one.
+func declaredEntryEnd(data []byte, pos int) (int, entryState) {
+	stringEnd := []byte{0, 0, ';', 0} // \0; in UTF-16 (little endian)
+	delimiter := []byte{';', 0}       // ; in UTF-16 (little endian)
+
+	// key and value are null terminated UTF-16 strings, each followed by a delimiter.
+	for field := 0; field < 2; field++ {
+		found := false
+		for i := pos; i+len(stringEnd) <= len(data); i += 2 {
+			if bytes.Equal(data[i:i+len(stringEnd)], stringEnd) {
+				pos = i + len(stringEnd)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return 0, entryTruncated
+		}
+	}
+
+	// type and size are 32-bit little endian values, each followed by a delimiter.
+	if pos+12 > len(data) {
+		return 0, entryTruncated
+	}
+	if !bytes.Equal(data[pos+4:pos+6], delimiter) || !bytes.Equal(data[pos+10:pos+12], delimiter) {
+		return 0, entryInvalid
+	}
+	end := pos + 12 + int(binary.LittleEndian.Uint32(data[pos+6:pos+10]))
+	if end < pos+12 {
+		return 0, entryInvalid
+	}
+	if end+2 > len(data) {
+		return 0, entryTruncated
+	}
+	if !bytes.Equal(data[end:end+2], []byte{']', 0}) {
+		return 0, entryInvalid
+	}
+	return end, entryComplete
 }
 
 func scanForPolicies(s *bufio.Scanner) (entries []policyRawEntry, err error) {
